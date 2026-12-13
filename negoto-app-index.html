@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="寝言レコーダー" />
+<title>寝言レコーダー</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #05080f;
+    color: #eef2f8;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  button { font-family: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+
+  .app {
+    position: relative;
+    height: 100dvh;
+    max-width: 640px;
+    margin: 0 auto;
+    background:
+      radial-gradient(120% 55% at 50% -10%, #16233f 0%, rgba(22,35,63,0) 60%),
+      linear-gradient(180deg, #0a101d 0%, #05080f 55%, #04060b 100%);
+    overflow: hidden;
+  }
+  .screen {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    padding: calc(env(safe-area-inset-top, 0px) + 28px) 26px calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 30px);
+  }
+  .screen.active { display: flex; animation: screen-in .25s ease; }
+  @keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ---------- 録音一覧 ---------- */
+  .brand { display: flex; align-items: center; gap: 10px; color: #93a5c4; font-size: 19px; font-weight: 600; letter-spacing: .04em; }
+  .brand .moon-mini { width: 30px; height: 30px; border-radius: 50%; background: #16233f; display: grid; place-items: center; flex: none; }
+  .brand .moon-mini svg { width: 17px; height: 17px; }
+  h1.list-title { margin: 18px 0 0; font-size: clamp(40px, 11vw, 52px); font-weight: 800; letter-spacing: .02em; line-height: 1.1; }
+  .list-sub { margin: 10px 0 0; color: #7e90b1; font-size: 18px; }
+
+  .today-card {
+    margin-top: 42px;
+    width: 100%;
+    text-align: left;
+    background: linear-gradient(180deg, #182540 0%, #121c30 100%);
+    border: 1px solid #26365a;
+    border-radius: 26px;
+    padding: 26px 24px;
+    display: flex; flex-direction: column; gap: 6px;
+    box-shadow: 0 18px 40px rgba(0,0,0,.45);
+    transition: transform .12s ease, background .12s ease;
+  }
+  .today-card:active { transform: scale(.985); background: #1b2a47; }
+  .rec-dot { width: 16px; height: 16px; border-radius: 50%; background: #ff3b30; flex: none; box-shadow: 0 0 0 6px rgba(255,59,48,.14); animation: pulse 2.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 4px rgba(255,59,48,.16);} 50% { box-shadow: 0 0 0 9px rgba(255,59,48,.05);} }
+  .today-top { display: flex; align-items: center; gap: 14px; }
+  .today-label { flex: 1; font-size: clamp(30px, 8vw, 38px); font-weight: 800; line-height: 1.15; }
+  .today-meta { color: #a9bad6; font-size: clamp(18px, 5.1vw, 22px); font-weight: 600; white-space: nowrap; }
+  .today-meta .unplayed { color: #6cb2ff; }
+  .play-badge { width: 64px; height: 64px; border-radius: 50%; background: #2f7df6; display: grid; place-items: center; flex: none; box-shadow: 0 10px 24px rgba(47,125,246,.4); }
+  .play-badge svg { width: 28px; height: 28px; margin-left: 4px; }
+
+  .rows { margin-top: 30px; border-top: 1px solid #1a2742; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 26px 4px;
+    border-bottom: 1px solid #1a2742;
+    font-size: clamp(21px, 5.6vw, 26px); font-weight: 700;
+  }
+  .row .off { color: #ff6b61; font-weight: 800; letter-spacing: .06em; }
+  .switch { width: 62px; height: 36px; border-radius: 999px; background: #2a3448; position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 30px; height: 30px; border-radius: 50%; background: #8b98ad; }
+  .auto-left { display: flex; align-items: center; gap: 14px; }
+  .row.deleted { color: #5d6d88; font-weight: 600; }
+  .row.deleted .strike { text-decoration: line-through; text-decoration-thickness: 2px; }
+  .row.deleted .del-note { font-size: .82em; color: #4c5b75; }
+  .list-foot { margin-top: auto; text-align: center; color: #66799a; font-size: 19px; font-weight: 600; letter-spacing: .05em; }
+
+  /* ---------- 再生画面 ---------- */
+  .player-head { display: flex; align-items: center; gap: 14px; }
+  .back-btn {
+    width: 52px; height: 52px; border-radius: 50%; flex: none;
+    background: #141f35; border: 1px solid #243453;
+    display: grid; place-items: center;
+  }
+  .back-btn:active { background: #1d2c4a; }
+  .back-btn svg { width: 24px; height: 24px; }
+  .player-title { font-size: clamp(24px, 6.4vw, 30px); font-weight: 800; line-height: 1.2; }
+  .player-date { margin-top: 3px; color: #8fa3c2; font-size: clamp(18px, 5vw, 21px); font-weight: 600; }
+
+  .moon-wrap { margin-top: 5dvh; display: flex; justify-content: center; }
+  .moon-btn {
+    width: clamp(150px, 42vw, 190px); height: clamp(150px, 42vw, 190px);
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #22345c 0%, #131f38 62%, #0e1729 100%);
+    border: 1px solid #2b3f68;
+    display: grid; place-items: center;
+    box-shadow: 0 0 70px rgba(70,120,220,.22), inset 0 0 40px rgba(0,0,0,.35);
+  }
+  .moon-btn svg { width: 46%; height: 46%; }
+
+  .big-time {
+    margin-top: 4dvh; text-align: center;
+    font-size: clamp(58px, 16.5vw, 84px); font-weight: 800; letter-spacing: .01em; line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .duration { margin-top: 14px; text-align: center; color: #8fa3c2; font-size: clamp(19px, 5.2vw, 23px); font-weight: 600; }
+
+  .wave-block { margin-top: 5dvh; }
+  .wave { display: flex; align-items: center; gap: 3px; height: 92px; }
+  .wave .bar { flex: 1 1 0; min-width: 2px; border-radius: 99px; background: #2b3a57; transition: background .15s linear; }
+  .wave .bar.lit { background: #4da3ff; }
+  .wave .bar.head { background: #ff3b30; }
+  .wave-times { margin-top: 12px; display: flex; justify-content: space-between; color: #7286a8; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .controls { margin-top: 4.5dvh; display: flex; align-items: center; justify-content: center; gap: clamp(34px, 11vw, 58px); }
+  .skip-btn { width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; }
+  .skip-btn:active { background: #141f35; }
+  .skip-btn svg { width: 56px; height: 56px; }
+  .toggle-btn {
+    width: 104px; height: 104px; border-radius: 50%; flex: none;
+    background: #2f7df6; display: grid; place-items: center;
+    box-shadow: 0 16px 38px rgba(47,125,246,.45);
+    transition: transform .1s ease;
+  }
+  .toggle-btn:active { transform: scale(.96); }
+  .toggle-btn svg { width: 44px; height: 44px; }
+  .toggle-btn .icon-play { margin-left: 6px; }
+  .toggle-btn .icon-pause { display: none; }
+  .toggle-btn.playing .icon-play { display: none; }
+  .toggle-btn.playing .icon-pause { display: block; }
+
+  .player-foot {
+    margin-top: auto; text-align: center;
+    color: #7e90b1; font-size: clamp(17px, 4.8vw, 20px); font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  .live-dot { width: 10px; height: 10px; border-radius: 50%; background: #3d4c68; flex: none; }
+  .live-dot.on { background: #4da3ff; animation: pulse-blue 1.6s ease-in-out infinite; }
+  @keyframes pulse-blue { 0%,100% { box-shadow: 0 0 0 3px rgba(77,163,255,.25);} 50% { box-shadow: 0 0 0 8px rgba(77,163,255,.04);} }
+
+  /* 黒画面（隠し操作） */
+  .blackout {
+    position: absolute; inset: 0; background: #000; z-index: 50;
+    opacity: 0; pointer-events: none;
+  }
+  .blackout.on { opacity: 1; pointer-events: auto; }
+  .blackout.fading { transition: opacity .65s ease; opacity: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rec-dot, .live-dot.on { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 画面1：録音一覧 -->
+  <section class="screen active" id="screen-list" aria-label="録音一覧">
+    <div class="brand">
+      <span class="moon-mini" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M20.6 14.2A8.8 8.8 0 1 1 9.8 3.4a7.2 7.2 0 1 0 10.8 10.8Z" fill="#cfe0ff"/></svg>
+      </span>
+    </div>
+    <h1 class="list-title">録音一覧</h1>
+    <p class="list-sub">寝言レコーダー</p>
+
+    <button class="today-card" id="today-card" type="button" aria-label="今日の録音を再生">
+      <span class="today-top">
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span class="today-label">今日</span>
+        <span class="play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5-13-7.5Z" fill="#fff"/></svg>
+        </span>
+      </span>
+      <span class="today-meta">12月31日 6時間12分・<span class="unplayed">未再生</span></span>
+    </button>
+
+    <div class="rows">
+      <div class="row">
+        <span class="auto-left">自動録音 <span class="off">OFF</span></span>
+        <span class="switch" aria-hidden="true"></span>
+      </div>
+      <div class="row deleted">
+        <span class="strike">昨日</span>
+        <span class="del-note">削除済み</span>
+      </div>
+    </div>
+
+    <div class="list-foot">録音は1件です</div>
+  </section>
+
+  <!-- 画面2：再生画面 -->
+  <section class="screen" id="screen-player" aria-label="再生画面">
+    <div class="player-head">
+      <button class="back-btn" id="back-btn" type="button" aria-label="録音一覧に戻る">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="#eef2f8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div>
+        <div class="player-title">寝言レコーダー</div>
+        <div class="player-date">12月31日　03:12</div>
+      </div>
+    </div>
+
+    <div class="moon-wrap">
+      <button class="moon-btn" id="moon-btn" type="button" aria-label="月">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.6 14.2A8.8 8.8 0 1 1 9.8 3.4a7.2 7.2 0 1 0 10.8 10.8Z" fill="#e8f0ff"/></svg>
+      </button>
+    </div>
+
+    <div class="big-time" id="big-time">03:12:08</div>
+    <div class="duration">6時間12分の録音</div>
+
+    <div class="wave-block">
+      <div class="wave" id="wave" aria-hidden="true"></div>
+      <div class="wave-times"><span>03:12</span><span>06:12:00</span></div>
+    </div>
+
+    <div class="controls">
+      <button class="skip-btn" id="skip-back" type="button" aria-label="10秒戻る">
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M10 16a15 15 0 1 1-2 10" stroke="#dbe6f7" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M7 8v9h9" stroke="#dbe6f7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="24" y="30" text-anchor="middle" font-size="13" font-weight="800" fill="#dbe6f7">10</text>
+        </svg>
+      </button>
+      <button class="toggle-btn" id="toggle-btn" type="button" aria-label="再生・一時停止">
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5-13-7.5Z" fill="#fff"/></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.4" height="15" rx="1.4" fill="#fff"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4" fill="#fff"/></svg>
+      </button>
+      <button class="skip-btn" id="skip-fwd" type="button" aria-label="10秒進む">
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M38 16a15 15 0 1 0 2 10" stroke="#dbe6f7" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M41 8v9h-9" stroke="#dbe6f7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="24" y="30" text-anchor="middle" font-size="13" font-weight="800" fill="#dbe6f7">10</text>
+        </svg>
+      </button>
+    </div>
+
+    <div class="player-foot">
+      <span class="live-dot" id="live-dot" aria-hidden="true"></span>
+      音声を検出した区間を再生中
+    </div>
+  </section>
+
+  <div class="blackout" id="blackout" aria-hidden="true"></div>
+</div>
+
+<script>
+(function () {
+  var listScreen = document.getElementById('screen-list');
+  var playerScreen = document.getElementById('screen-player');
+  var todayCard = document.getElementById('today-card');
+  var backBtn = document.getElementById('back-btn');
+  var toggleBtn = document.getElementById('toggle-btn');
+  var skipBack = document.getElementById('skip-back');
+  var skipFwd = document.getElementById('skip-fwd');
+  var moonBtn = document.getElementById('moon-btn');
+  var bigTime = document.getElementById('big-time');
+  var liveDot = document.getElementById('live-dot');
+  var blackout = document.getElementById('blackout');
+  var waveEl = document.getElementById('wave');
+
+  /* 波形バー（72本）— 音声を検出した区間らしく、声の山と静寂を混ぜる */
+  var BAR_COUNT = 72;
+  var bars = [];
+  var seed = 7;
+  function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  for (var i = 0; i < BAR_COUNT; i++) {
+    var t = i / BAR_COUNT;
+    /* 声の山：序盤・中盤・終盤に塊を作る */
+    var voice = Math.exp(-Math.pow((t - 0.22) / 0.13, 2)) * 0.85
+              + Math.exp(-Math.pow((t - 0.52) / 0.10, 2)) * 1.0
+              + Math.exp(-Math.pow((t - 0.83) / 0.12, 2)) * 0.75;
+    var h = 10 + voice * 62 * (0.45 + rand() * 0.75) + rand() * 8;
+    if (h > 92) h = 92;
+    var bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.height = h.toFixed(0) + 'px';
+    waveEl.appendChild(bar);
+    bars.push(bar);
+  }
+
+  /* 再生状態。撮影のテイクごとに同じ画から始められるよう、
+     再生画面に入るたび 03:12:08 に戻して再生を開始する。 */
+  var START_OFFSET = 8;        /* 03:12:08 */
+  var START_HEAD = 17;         /* 波形の先端位置（バー番号） */
+  var offset = START_OFFSET;   /* 03:12:00 からの秒数 */
+  var head = START_HEAD;       /* 波形の先端（小数可） */
+  var playing = false;
+  var timer = null;
+  var lastTick = 0;
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function render() {
+    var total = 3 * 3600 + 12 * 60 + Math.floor(offset);
+    var hh = Math.floor(total / 3600) % 24;
+    var mm = Math.floor(total / 60) % 60;
+    var ss = total % 60;
+    bigTime.textContent = pad(hh) + ':' + pad(mm) + ':' + pad(ss);
+    var headIdx = Math.round(head);
+    for (var i = 0; i < BAR_COUNT; i++) {
+      bars[i].className = 'bar' + (i < headIdx ? ' lit' : (i === headIdx ? ' head' : ''));
+    }
+    toggleBtn.classList.toggle('playing', playing);
+    liveDot.classList.toggle('on', playing);
+  }
+
+  function tick(now) {
+    if (!playing) return;
+    var dt = (now - lastTick) / 1000;
+    lastTick = now;
+    if (dt > 0 && dt < 1) {
+      offset += dt;
+      head += dt * 1.35;               /* 波形は撮影で進みが見える速さ */
+      if (head >= BAR_COUNT - 1) { head = BAR_COUNT - 1; setPlaying(false); }
+    }
+    render();
+    if (playing) timer = requestAnimationFrame(tick);
+  }
+  function setPlaying(on) {
+    playing = on;
+    if (on) {
+      lastTick = performance.now();
+      cancelAnimationFrame(timer);
+      timer = requestAnimationFrame(tick);
+    } else {
+      cancelAnimationFrame(timer);
+    }
+    render();
+  }
+
+  function showPlayer() {
+    offset = START_OFFSET;
+    head = START_HEAD;
+    listScreen.classList.remove('active');
+    playerScreen.classList.add('active');
+    setPlaying(true);
+  }
+  function showList() {
+    setPlaying(false);
+    playerScreen.classList.remove('active');
+    listScreen.classList.add('active');
+  }
+
+  todayCard.addEventListener('click', showPlayer);
+  backBtn.addEventListener('click', showList);
+  toggleBtn.addEventListener('click', function () { setPlaying(!playing); });
+  skipBack.addEventListener('click', function () {
+    offset = Math.max(0, offset - 10);
+    head = Math.max(1, head - 7);
+    render();
+  });
+  skipFwd.addEventListener('click', function () {
+    offset += 10;
+    head = Math.min(BAR_COUNT - 1, head + 7);
+    render();
+  });
+
+  /* 隠し操作：月アイコンを素早く3回タップ →
+     画面が黒くなり、3秒後に録音一覧がふっと点く */
+  var moonTaps = [];
+  var blackoutBusy = false;
+  moonBtn.addEventListener('click', function () {
+    if (blackoutBusy) return;
+    var now = Date.now();
+    moonTaps = moonTaps.filter(function (t) { return now - t < 900; });
+    moonTaps.push(now);
+    if (moonTaps.length < 3) return;
+    moonTaps = [];
+    blackoutBusy = true;
+    setPlaying(false);
+    blackout.classList.remove('fading');
+    blackout.classList.add('on');            /* 即、真っ黒 */
+    setTimeout(function () {
+      showList();                            /* 黒い裏で一覧へ切り替え */
+      blackout.classList.add('fading');      /* ふっと点く */
+      blackout.classList.remove('on');
+      setTimeout(function () {
+        blackout.classList.remove('fading');
+        blackoutBusy = false;
+      }, 700);
+    }, 3000);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
